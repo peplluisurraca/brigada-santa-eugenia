@@ -226,7 +226,8 @@ describe('Fase 8 - Bloc A: Login i Credencials Segures', () => {
   });
 
   it('A12. Absències atòmiques (sense cursa a onSnapshot + paternitat), data de creació visible, sense avís d\'esmorzar i fallback REST reset', () => {
-    // 1. Absències sense cursa ni fals positiu
+    // 1. Absències sense cursa ni fals positiu (i getDocs desestructurat a initFirebaseSync!)
+    assert.match(htmlContent, /const \{ db, collection, query, where, onSnapshot, getDocs \} = window\.FB;/, "initFirebaseSync ha de desestructurar getDocs de window.FB per llegir absències");
     assert.match(htmlContent, /let operarisSyncSeq = 0;/, "onSnapshot d'operaris ha de tenir comptador anti-cursa operarisSyncSeq");
     assert.match(htmlContent, /if \(mySeq !== operarisSyncSeq\) return;/, "Ha de descartar snapshots antics d'operaris");
     assert.match(htmlContent, /value="paternitat"/, "El desplegable d'absències ha d'incloure Baixa de Paternitat / Maternitat");

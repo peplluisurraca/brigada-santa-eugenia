@@ -2441,7 +2441,7 @@
 
       cleanupFirebaseSync();
 
-      const { db, collection, query, where, onSnapshot } = window.FB;
+      const { db, collection, query, where, onSnapshot, getDocs } = window.FB;
       const statusText = document.getElementById('conn-status-text');
       const statusDot = document.getElementById('conn-indicator-dot');
 
