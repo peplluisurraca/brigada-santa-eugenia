@@ -224,4 +224,23 @@ describe('Fase 8 - Bloc A: Login i Credencials Segures', () => {
     assert.match(htmlContent, /reauthenticateWithCredential\(authUser, credential\)/, "El canvi de PIN ha de reautenticar primer l'operari");
     assert.match(htmlContent, /updatePassword\(authUser, pinNou\)/, "El canvi de PIN ha d'actualitzar la clau amb updatePassword");
   });
+
+  it('A12. Absències atòmiques (sense cursa a onSnapshot + paternitat), data de creació visible, sense avís d\'esmorzar i fallback REST reset', () => {
+    // 1. Absències sense cursa ni fals positiu
+    assert.match(htmlContent, /let operarisSyncSeq = 0;/, "onSnapshot d'operaris ha de tenir comptador anti-cursa operarisSyncSeq");
+    assert.match(htmlContent, /if \(mySeq !== operarisSyncSeq\) return;/, "Ha de descartar snapshots antics d'operaris");
+    assert.match(htmlContent, /value="paternitat"/, "El desplegable d'absències ha d'incloure Baixa de Paternitat / Maternitat");
+
+    // 2. Data de creació de les incidències visible
+    assert.match(htmlContent, /function formatTaskCreatedDate\(isoStr\)/, "Ha d'existir formatTaskCreatedDate");
+    assert.match(htmlContent, /📅 Creada: \$\{esc\(formatTaskCreatedDate\(task\.creatEl\)\)\}/, "Les vistes han de mostrar la data de creació escapada");
+    assert.match(htmlContent, /id="pdf-data-creacio"/, "El justificant PDF ha de mostrar la data de creació");
+
+    // 3. Avís de pausa d'esmorzar eliminat (Opció A)
+    assert.doesNotMatch(htmlContent, /Pausa descans:<\/span> 30 min d'esmorzar/, "L'avís de pausa d'esmorzar ha d'estar eliminat de la vista d'operari");
+
+    // 4. Fallback REST per recuperació de contrasenya + controllerchange SW
+    assert.match(htmlContent, /accounts:sendOobCode/, "requestAdminPasswordReset ha de tenir fallback REST sendOobCode");
+    assert.match(htmlContent, /addEventListener\('controllerchange'/, "El registre del Service Worker ha d'actualitzar en canviar de versió");
+  });
 });
