@@ -1,9 +1,9 @@
 // =============================================================================
 // Service Worker - Brigada Municipal de Santa Eugènia
-// Versió: 1.6.1 (Correcció Safari/CSP: no interceptar CDNs ni SDKs externs)
+// Versió: 1.6.2 (Absències atòmiques, data de creació d'incidències, fallback reset contrasenya)
 // =============================================================================
 
-const CACHE_NAME = 'brigada-se-v1.6.1';
+const CACHE_NAME = 'brigada-se-v1.6.2';
 const STATIC_ASSETS = [
   './',
   './index.html',

@@ -613,17 +613,6 @@
           </button>
         </div>
 
-        <!-- Finestra de descans (compacta i amb franja real d'esmorzar 10:00 - 10:30) -->
-        <div class="bg-amber-50/90 border border-amber-200/80 px-3.5 py-2 rounded-xl flex items-center justify-between text-xs text-amber-900 shadow-2xs">
-          <div class="flex items-center space-x-2.5">
-            <i data-lucide="coffee" class="w-4 h-4 text-amber-700 flex-shrink-0"></i>
-            <div>
-              <span class="font-bold">Pausa descans:</span> 30 min d'esmorzar (franja 10:00 - 10:30 h).
-            </div>
-          </div>
-          <span class="text-xs text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md font-bold">Torn matí</span>
-        </div>
-
         <!-- Pestanyes de filtre: Tasques Pendents vs Resoltes -->
         <div class="flex items-center bg-gray-100 p-1 rounded-xl gap-1 text-xs font-semibold">
           <button id="btn-operari-tab-pendents" data-action="set-operari-tab" data-id="pendents" class="flex-1 min-touch min-h-[44px] py-2.5 px-3 rounded-lg bg-white text-[#1D3557] shadow-xs flex items-center justify-center space-x-1.5 transition-all font-bold">
@@ -1533,6 +1522,7 @@
           <select id="baixa-tipus" required class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-white focus:border-[#2A9D8F] focus:outline-none">
             <option value="vacances">🏖️ Vacances</option>
             <option value="baixa_medica">🏥 Baixa Mèdica / IT</option>
+            <option value="paternitat">👶 Baixa de Paternitat / Maternitat</option>
             <option value="dies_lliures">🗓️ Dies Lliures / Assumptes Propis</option>
             <option value="permis">📑 Permís Oficial / Formació</option>
           </select>
@@ -1811,7 +1801,8 @@
             <div id="pdf-codi-badge" class="px-3 py-1 bg-gray-100 font-mono font-bold text-sm text-[#1D3557] rounded-md border border-gray-300 inline-block">
               SE-2026-0001
             </div>
-            <p id="pdf-data-emissio" class="text-xs text-gray-500 mt-1">Data: 26/10/2026</p>
+            <p id="pdf-data-creacio" class="text-[11px] text-gray-500 mt-1">Creada: —</p>
+            <p id="pdf-data-emissio" class="text-xs text-gray-500 mt-0.5">Data: 26/10/2026</p>
           </div>
         </div>
 
@@ -2071,6 +2062,7 @@
     const TIPUS_BAIXA_LABELS = {
       vacances: { label: "Vacances", icon: "🏖️", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" },
       baixa_medica: { label: "Baixa Mèdica / IT", icon: "🏥", badgeClass: "bg-red-100 text-red-800 border-red-200" },
+      paternitat: { label: "Baixa de Paternitat / Maternitat", icon: "👶", badgeClass: "bg-pink-100 text-pink-800 border-pink-200" },
       dies_lliures: { label: "Dies Lliures", icon: "🗓️", badgeClass: "bg-purple-100 text-purple-800 border-purple-200" },
       permis: { label: "Permís Oficial", icon: "📑", badgeClass: "bg-amber-100 text-amber-800 border-amber-200" }
     };
@@ -2492,41 +2484,53 @@
         });
 
         // 2. SINCRONITZACIÓ DE PERSONAL I BAIXES TEMPORALS
-        // Tot usuari autenticat pot llegir el directori d'operaris
+        // Tot usuari autenticat actiu pot llegir el directori d'operaris
+        let operarisSyncSeq = 0;
         const operarisCol = collection(db, 'operaris');
         unsubscribeOperaris = onSnapshot(operarisCol, async (snapshot) => {
+          const mySeq = ++operarisSyncSeq;
           if (!snapshot.empty) {
             const remoteOps = [];
             snapshot.forEach(docSnap => {
               const data = docSnap.data();
               delete data.pin; // Garantir que mai es desa o propaga cap PIN en text pla
               delete data.baixes_temporals; // Garantir que no es filtren dades antigues de salut
+              data.baixes_temporals = [];
               remoteOps.push(data);
             });
             remoteOps.sort((a, b) => a.id - b.id);
-            APP_STATE.operaris = remoteOps;
 
-            // B5: RGPD Art. 9 - Carregar absències només per a qui té autorització (Admin o l'operari mateix)
+            // B5: RGPD Art. 9 - Carregar absències en paral·lel ABANS d'assignar APP_STATE.operaris
+            // Evita que un refresc parcial deixi baixes_temporals buit o xafi un snapshot més recent
             if (APP_STATE.currentUser) {
               const isAdmin = APP_STATE.currentUser.role === 'admin';
               const myOpId = APP_STATE.currentUser.operariId;
 
-              for (const op of APP_STATE.operaris) {
+              await Promise.all(remoteOps.map(async (op) => {
                 if (isAdmin || (myOpId && String(myOpId) === String(op.id))) {
                   try {
                     const absSnap = await getDocs(collection(db, 'operaris', String(op.id), 'absencies'));
-                    op.baixes_temporals = [];
+                    const absList = [];
                     absSnap.forEach(absDoc => {
-                      op.baixes_temporals.push(absDoc.data());
+                      absList.push({ id: absDoc.id, ...absDoc.data() });
                     });
+                    absList.sort((a, b) => String(a.dataInici || '').localeCompare(String(b.dataInici || '')));
+                    op.baixes_temporals = absList;
                   } catch (e) {
-                    op.baixes_temporals = op.baixes_temporals || [];
+                    console.warn(`Avís carregant absències d'operari ${op.id}:`, e);
+                    const prevOp = APP_STATE.operaris.find(o => String(o.id) === String(op.id));
+                    op.baixes_temporals = prevOp && Array.isArray(prevOp.baixes_temporals) ? prevOp.baixes_temporals : [];
                   }
                 } else {
                   op.baixes_temporals = [];
                 }
-              }
+              }));
             }
+
+            // Si ha arribat un snapshot més recent mentre carregàvem subcol·leccions, descartar aquest
+            if (mySeq !== operarisSyncSeq) return;
+
+            APP_STATE.operaris = remoteOps;
 
             renderOperatorsCards();
             renderLoginOperatorsSelect();
@@ -2923,6 +2927,18 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); }, 250);
     }
 
+    function formatTaskCreatedDate(isoStr) {
+      if (!isoStr) return 'Sense data';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return 'Sense data';
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear();
+      const hours = String(d.getHours()).padStart(2, '0');
+      const mins = String(d.getMinutes()).padStart(2, '0');
+      return `${day}/${month}/${year} · ${hours}:${mins}`;
+    }
+
     function renderMapMarkers(filterType = 'all') {
       if (!mapMarkersLayer) return;
       mapMarkersLayer.clearLayers();
@@ -2990,7 +3006,8 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
         const popupContent = `
           <div style="font-family: Inter, sans-serif; font-size: 12px; width: 250px;">
             <div style="font-weight: bold; color: #1D3557; margin-bottom: 2px;">${esc(task.id)} - ${esc(task.titol)}</div>
-            <div style="color: #6B7280; font-size: 11px; margin-bottom: 4px;">📍 ${esc(task.nucli)} (${esc(task.via)})</div>
+            <div style="color: #6B7280; font-size: 11px; margin-bottom: 2px;">📍 ${esc(task.nucli)} (${esc(task.via)})</div>
+            <div style="color: #6B7280; font-size: 10px; margin-bottom: 4px;">📅 Creada: ${esc(formatTaskCreatedDate(task.creatEl))}</div>
             <div style="display: flex; gap: 4px; margin-bottom: 6px;">
               <span style="background: ${pinColor}; color: white; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;">
                 ${esc(task.estat.toUpperCase())}
@@ -3251,23 +3268,47 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
         return;
       }
 
-      const authReady = await ensureFirebaseAuthReady(8000);
-      if (!authReady || !window.FB?.sendPasswordResetEmail) {
-        showToast("Servei d'autenticació no disponible en aquest moment.", "error");
-        return;
-      }
-
       const btn = document.getElementById('btn-reset-admin-pass');
       try {
         if (btn) btn.disabled = true;
-        await window.FB.sendPasswordResetEmail(window.FB.auth, email);
+        const authReady = await ensureFirebaseAuthReady(4000);
+        if (authReady && window.FB?.sendPasswordResetEmail && window.FB?.auth) {
+          await window.FB.sendPasswordResetEmail(window.FB.auth, email);
+        } else {
+          // Fallback directe per API REST oficial de Firebase Identity Toolkit (si gstatic.com no ha carregat)
+          const apiKey = window.FB?.app?.options?.apiKey || 'AIzaSyBr_ntrv7rZqF4LbUnvjRCK3GijReSH1Mc';
+          const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requestType: 'PASSWORD_RESET', email })
+          });
+          if (!resp.ok) {
+            const errBody = await resp.json().catch(() => ({}));
+            const errMsg = String(errBody?.error?.message || '');
+            if (errMsg.includes('INVALID_EMAIL')) {
+              const e = new Error(errMsg);
+              e.code = 'auth/invalid-email';
+              throw e;
+            }
+            if (errMsg.includes('TOO_MANY_ATTEMPTS')) {
+              const e = new Error(errMsg);
+              e.code = 'auth/too-many-requests';
+              throw e;
+            }
+          }
+        }
+        clearLoginInlineError();
         showToast("Si el correu està registrat, rebràs un enllaç per restablir la contrasenya (revisa també correu brossa).", "success");
       } catch (err) {
         console.error("Error enviant correu de recuperació:", err);
         if (err?.code === 'auth/invalid-email') {
-          showToast("El format del correu electrònic no és vàlid.", "error");
+          const msg = "El format del correu electrònic no és vàlid.";
+          showLoginInlineError(msg);
+          showToast(msg, "error");
         } else if (err?.code === 'auth/too-many-requests') {
-          showToast("Massa intents seguits. Espera uns minuts abans de tornar-ho a provar.", "warning");
+          const msg = "Massa intents seguits. Espera uns minuts abans de tornar-ho a provar.";
+          showLoginInlineError(msg);
+          showToast(msg, "warning");
         } else {
           showToast("Si el correu està registrat, rebràs un enllaç per restablir la contrasenya.", "info");
         }
@@ -3849,6 +3890,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
                   </div>
                   <p class="text-xs text-gray-900 font-medium mt-0.5">${esc(task.titol)}</p>
                   <p class="text-[11px] text-gray-500 line-clamp-1 italic">${esc(task.descripcio || 'Sense descripció addicional')}</p>
+                  <p class="text-[10px] text-gray-400 font-mono mt-0.5">📅 Creada: ${esc(formatTaskCreatedDate(task.creatEl))}</p>
                 </div>
               </div>
             </td>
@@ -4433,8 +4475,8 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
     async function saveBaixaTemporal(e) {
       e.preventDefault();
       const opId = parseInt(document.getElementById('baixa-operari-id').value);
-      const op = APP_STATE.operaris.find(o => o.id === opId);
-      if (!op) return;
+      const opInitial = APP_STATE.operaris.find(o => o.id === opId);
+      if (!opInitial) return;
 
       const tipus = document.getElementById('baixa-tipus').value;
       const dataInici = document.getElementById('baixa-data-inici').value;
@@ -4446,43 +4488,65 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
         return;
       }
 
-      if (!op.baixes_temporals) {
-        op.baixes_temporals = [];
-      }
-
       const absId = String(Date.now());
       const novaAbsencia = {
         id: absId,
         tipus,
         dataInici,
         dataFi,
-        motiu
+        motiu,
+        creatEl: new Date().toISOString()
       };
-
-      op.baixes_temporals.push(novaAbsencia);
 
       const today = new Date().toISOString().split('T')[0];
       const isAbsentAvui = (dataInici <= today && today <= dataFi);
 
-      if (window.FB && window.FB.isReady) {
-        try {
-          const absRef = window.FB.doc(window.FB.db, 'operaris', String(op.id), 'absencies', absId);
+      const submitBtn = e.target?.querySelector('button[type="submit"]');
+      const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+
+      try {
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+          submitBtn.innerHTML = `<span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span><span>Desant...</span>`;
+        }
+
+        if (window.FB && window.FB.isReady) {
+          const absRef = window.FB.doc(window.FB.db, 'operaris', String(opId), 'absencies', absId);
           await window.FB.setDoc(absRef, novaAbsencia);
           if (isAbsentAvui) {
-            await window.FB.setDoc(window.FB.doc(window.FB.db, 'operaris', String(op.id)), { disponible: false }, { merge: true });
+            await window.FB.setDoc(window.FB.doc(window.FB.db, 'operaris', String(opId)), { disponible: false }, { merge: true });
           }
-        } catch (err) {
-          console.error("Error desant absència a Firestore:", err);
-          showToast("Error en desar l'absència a Firestore.", "error");
+        }
+
+        // Actualitzar la referència vigent d'operari (en cas que onSnapshot hagi refrescat APP_STATE.operaris)
+        const currentOp = APP_STATE.operaris.find(o => o.id === opId);
+        if (currentOp) {
+          if (!Array.isArray(currentOp.baixes_temporals)) currentOp.baixes_temporals = [];
+          if (!currentOp.baixes_temporals.some(b => String(b.id) === absId)) {
+            currentOp.baixes_temporals.push(novaAbsencia);
+            currentOp.baixes_temporals.sort((a, b) => String(a.dataInici || '').localeCompare(String(b.dataInici || '')));
+          }
+          if (isAbsentAvui) currentOp.disponible = false;
+        }
+
+        closeModalBaixaTemporal();
+        showToast(`Absència programada correctament per a ${opInitial.nom} del ${formatDateShort(dataInici)} al ${formatDateShort(dataFi)}.`, "success");
+
+        renderOperatorsCards();
+        renderAdminTasks();
+        renderCreateTaskOperatorsSelect();
+      } catch (err) {
+        console.error("Error desant absència a Firestore:", err);
+        showToast(`Error en desar l'absència a Firestore: ${err?.message || 'Comprova permisos o connexió'}`, "error");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+          submitBtn.innerHTML = originalBtnHtml;
+          if (window.lucide) window.lucide.createIcons();
         }
       }
-
-      closeModalBaixaTemporal();
-      showToast(`Absència programada correctament per a ${op.nom} del ${formatDateShort(dataInici)} al ${formatDateShort(dataFi)}.`, "success");
-
-      renderOperatorsCards();
-      renderAdminTasks();
-      renderCreateTaskOperatorsSelect();
     }
 
     async function deleteBaixaTemporal(opId, idx) {
@@ -5049,6 +5113,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
                     </span>
                   </div>
                   <h4 class="font-bold text-base text-gray-900 leading-snug mt-1">${esc(task.titol)}</h4>
+                  <p class="text-[11px] text-gray-500 font-mono mt-0.5">📅 Creada: ${esc(formatTaskCreatedDate(task.creatEl))}</p>
                 </div>
                 <span class="text-[11px] text-gray-500 font-medium whitespace-nowrap">${finalDateStr}</span>
               </div>
@@ -5238,6 +5303,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
                   ${teammates.length > 0 ? '<span class="px-1.5 py-0.5 text-xs font-bold bg-teal-100 text-teal-800 rounded">👥 Equip</span>' : ''}
                 </div>
                 <h4 class="font-bold text-base text-gray-900 leading-snug mt-1">${esc(task.titol)}</h4>
+                <p class="text-[11px] text-gray-500 font-mono mt-0.5">📅 Creada: ${esc(formatTaskCreatedDate(task.creatEl))}</p>
               </div>
               <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#1D3557]">
                 <i data-lucide="navigation" class="w-3 h-3 text-[#2A9D8F]"></i>
@@ -5787,6 +5853,11 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
 
       const estatEl = document.getElementById('pdf-estat-prioritat');
       if (estatEl) estatEl.innerText = `${(task.estat || 'FINALITZADA').toUpperCase()} · Prioritat: ${(task.prioritat || 'NORMAL').toUpperCase()}`;
+
+      const dataCreacioEl = document.getElementById('pdf-data-creacio');
+      if (dataCreacioEl) {
+        dataCreacioEl.innerText = `Creada: ${formatTaskCreatedDate(task.creatEl)}`;
+      }
 
       const dataEl = document.getElementById('pdf-data-emissio');
       if (dataEl) {
@@ -7113,6 +7184,12 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       lucide.createIcons();
 
       if ('serviceWorker' in navigator) {
+        let swRefreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swRefreshing) return;
+          swRefreshing = true;
+          window.location.reload();
+        });
         navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
           reg.update();
         }).catch((err) => {
