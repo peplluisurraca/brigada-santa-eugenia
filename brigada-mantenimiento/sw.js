@@ -1,9 +1,9 @@
 // =============================================================================
 // Service Worker - Brigada Municipal de Santa Eugènia
-// Versió: 1.6.3 (Correcció crítica getDocs a initFirebaseSync per carregar absències)
+// Versió: 1.6.4 (Accés Admin amb Google, Papereres i especialitats múltiples/editables)
 // =============================================================================
 
-const CACHE_NAME = 'brigada-se-v1.6.3';
+const CACHE_NAME = 'brigada-se-v1.6.4';
 const STATIC_ASSETS = [
   './',
   './index.html',
