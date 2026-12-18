@@ -33,7 +33,8 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { 
       getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, connectAuthEmulator,
-      sendPasswordResetEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider
+      sendPasswordResetEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
+      GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { 
       getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
@@ -66,6 +67,10 @@
         updatePassword,
         reauthenticateWithCredential,
         EmailAuthProvider,
+        GoogleAuthProvider,
+        signInWithPopup,
+        signInWithRedirect,
+        getRedirectResult,
         collection,
         doc,
         getDoc,
@@ -391,6 +396,22 @@
             <p>Accés de coordinació per a Cap de Brigada, Regidoria i Gestió d'Incidències.</p>
           </div>
 
+          <button type="button" id="btn-login-admin-google" onclick="submitGoogleAdminLogin()" class="w-full min-touch min-h-[44px] py-3 bg-white hover:bg-gray-50 text-gray-800 font-bold rounded-xl border border-gray-300 shadow-xs flex items-center justify-center space-x-2.5 transition-all text-sm">
+            <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>Entrar amb Google</span>
+          </button>
+
+          <div class="relative flex items-center py-0.5">
+            <div class="flex-grow border-t border-gray-200"></div>
+            <span class="flex-shrink mx-3 text-[11px] font-medium text-gray-400">o amb correu i contrasenya</span>
+            <div class="flex-grow border-t border-gray-200"></div>
+          </div>
+
           <div>
             <label for="unified-login-admin-email" class="block text-xs font-semibold text-gray-700 mb-1.5">Correu Electrònic d'Administrador *</label>
             <input type="email" id="unified-login-admin-email" name="email" placeholder="nom@santaeugenia.cat" class="w-full p-2.5 border border-gray-300 rounded-xl bg-white text-sm font-medium text-gray-800 focus:border-[#1D3557] focus:outline-none" />
@@ -683,7 +704,7 @@
                 <option value="fontaneria">Fontaneria / Xarxa d'Aigua</option>
                 <option value="obra_albanileria">Obra / Paleteria / Voreres</option>
                 <option value="peo_neteja">Peó / Neteja Viària</option>
-                <option value="paperes_residus">Paperes / Recollida de Residus</option>
+                <option value="paperes_residus">Papereres / Recollida de Residus</option>
                 <option value="jardineria">Jardineria / Poda d'arbres</option>
                 <option value="senyalitzacio">Senyalització Viària</option>
               </select>
@@ -1218,17 +1239,19 @@
         </div>
 
         <div>
-          <label class="block font-semibold text-gray-700 mb-1">Especialitat Tècnica Principal *</label>
-          <select id="operari-form-especialitat" required class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-gray-50 focus:border-[#2A9D8F]">
-            <option value="climatitzacio">Climatització / Aire condicionat / Calefacció</option>
-            <option value="electricitat">Electricitat / Enllumenat</option>
-            <option value="fontaneria">Fontaneria / Xarxa d'Aigua</option>
-            <option value="obra_albanileria">Obra / Paleteria / Voreres</option>
-            <option value="peo_neteja">Peó / Neteja Viària</option>
-            <option value="paperes_residus">Paperes / Recollida de Residus</option>
-            <option value="jardineria">Jardineria / Poda d'arbres</option>
-            <option value="senyalitzacio">Senyalització Viària</option>
-          </select>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block font-semibold text-gray-700">Especialitats Tècniques (en pots marcar vàries) *</label>
+          </div>
+          <div id="operari-form-especialitats-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2.5 border border-gray-300 rounded-xl bg-gray-50 max-h-40 overflow-y-auto">
+            <!-- Es genera dinàmicament amb renderOperariEspecialitatsCheckboxes() -->
+          </div>
+          <div class="flex items-center space-x-1.5 mt-2">
+            <input type="text" id="nova-especialitat-input" placeholder="Nova especialitat (ex. Pintura, Fusteria...)" class="flex-1 p-2 border border-gray-300 rounded-lg text-xs bg-white focus:border-[#2A9D8F] focus:outline-none" />
+            <button type="button" id="btn-add-especialitat" onclick="addNewEspecialitat()" class="px-3 py-2 bg-[#1D3557] hover:bg-[#152741] text-white font-bold rounded-lg text-xs whitespace-nowrap flex items-center space-x-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Afegir</span>
+            </button>
+          </div>
         </div>
 
         <!-- Gestió de credencials delegada a Firebase Auth i script bootstrap-auth -->
@@ -1296,7 +1319,7 @@
               <option value="fontaneria">Fontaneria / Xarxa d'Aigua</option>
               <option value="obra_albanileria">Obra / Paleteria / Voreres</option>
               <option value="peo_neteja">Peó / Neteja Viària</option>
-              <option value="paperes_residus">Paperes / Recollida de Residus</option>
+              <option value="paperes_residus">Papereres / Recollida de Residus</option>
               <option value="jardineria">Jardineria / Poda d'arbres</option>
               <option value="senyalitzacio">Senyalització Viària</option>
             </select>
@@ -1600,7 +1623,7 @@
             <label class="block font-semibold text-gray-700 mb-1">Especialitat Tècnica *</label>
             <select id="prog-form-categoria" required class="w-full p-2.5 border border-gray-300 rounded-xl text-xs bg-gray-50 focus:border-[#2A9D8F]">
               <option value="fontaneria">Fontaneria / Osmosi / Aigua</option>
-              <option value="paperes_residus">Paperes / Recollida Residus</option>
+              <option value="paperes_residus">Papereres / Recollida de Residus</option>
               <option value="climatitzacio">Climatització / Filtres d'Aire</option>
               <option value="electricitat">Electricitat / Enllumenat</option>
               <option value="obra_albanileria">Obra / Paleteria</option>
@@ -2054,10 +2077,107 @@
       fontaneria: "Fontaneria",
       obra_albanileria: "Obra / Paleteria",
       peo_neteja: "Peó / Neteja",
-      paperes_residus: "Paperes / Residus",
+      paperes_residus: "Papereres / Residus",
       jardineria: "Jardineria",
       senyalitzacio: "Senyalització"
     };
+
+    function getOperariEspecialitats(op) {
+      if (!op) return [];
+      if (Array.isArray(op.especialitats) && op.especialitats.length > 0) {
+        return [...new Set(op.especialitats.filter(Boolean))];
+      }
+      return op.especialitat ? [op.especialitat] : [];
+    }
+
+    function formatOperariEspecialitats(op) {
+      const keys = getOperariEspecialitats(op);
+      if (keys.length === 0) return '-';
+      return keys.map(k => CATEGORIA_LABELS[k] || k).join(', ');
+    }
+
+    function renderOperariEspecialitatsCheckboxes(selectedKeys = []) {
+      const container = document.getElementById('operari-form-especialitats-list');
+      if (!container) return;
+      const selectedSet = new Set(selectedKeys);
+      container.innerHTML = Object.entries(CATEGORIA_LABELS).map(([key, label]) => {
+        const checked = selectedSet.has(key) ? 'checked' : '';
+        return `
+          <label class="flex items-center space-x-2 p-1.5 rounded-lg bg-white border border-gray-200 hover:bg-teal-50/40 cursor-pointer text-xs">
+            <input type="checkbox" name="operari-especialitat-checkbox" value="${esc(key)}" ${checked} class="w-4 h-4 text-[#2A9D8F] rounded border-gray-300 focus:ring-[#2A9D8F]" />
+            <span class="font-medium text-gray-800 leading-tight">${esc(label)}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function syncEspecialitatsSelectors() {
+      const selectIds = ['tasca-categoria', 'edit-tasca-categoria', 'prog-categoria', 'inf-filter-categoria'];
+      selectIds.forEach(selId => {
+        const sel = document.getElementById(selId);
+        if (!sel) return;
+        const currentVal = sel.value;
+        Object.entries(CATEGORIA_LABELS).forEach(([key, label]) => {
+          if (!Array.from(sel.options).some(opt => opt.value === key)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = label;
+            sel.appendChild(opt);
+          }
+        });
+        if (currentVal) sel.value = currentVal;
+      });
+
+      const checkedNow = Array.from(document.querySelectorAll('input[name="operari-especialitat-checkbox"]:checked')).map(cb => cb.value);
+      renderOperariEspecialitatsCheckboxes(checkedNow);
+    }
+
+    async function addNewEspecialitat() {
+      const input = document.getElementById('nova-especialitat-input');
+      const label = input ? input.value.trim() : '';
+      if (!label || label.length < 2) {
+        showToast("Escriu el nom de la nova especialitat (mínim 2 caràcters).", "warning");
+        input?.focus();
+        return;
+      }
+
+      const slug = label
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+
+      if (!slug) {
+        showToast("Nom d'especialitat no vàlid.", "warning");
+        return;
+      }
+
+      if (CATEGORIA_LABELS[slug]) {
+        showToast(`L'especialitat "${CATEGORIA_LABELS[slug]}" ja existeix.`, "info");
+        return;
+      }
+
+      try {
+        if (window.FB && window.FB.isReady) {
+          await window.FB.setDoc(window.FB.doc(window.FB.db, 'especialitats', slug), {
+            id: slug,
+            label,
+            creatEl: new Date().toISOString()
+          });
+        }
+
+        CATEGORIA_LABELS[slug] = label;
+        const checkedNow = Array.from(document.querySelectorAll('input[name="operari-especialitat-checkbox"]:checked')).map(cb => cb.value);
+        checkedNow.push(slug);
+        syncEspecialitatsSelectors();
+        renderOperariEspecialitatsCheckboxes(checkedNow);
+        if (input) input.value = '';
+        showToast(`Especialitat "${label}" afegida i desada correctament.`, "success");
+      } catch (err) {
+        console.error("Error desant nova especialitat a Firestore:", err);
+        showToast(`Error en desar l'especialitat: ${err?.message || 'Comprova permisos o connexió'}`, "error");
+      }
+    }
 
     const TIPUS_BAIXA_LABELS = {
       vacances: { label: "Vacances", icon: "🏖️", badgeClass: "bg-blue-100 text-blue-800 border-blue-200" },
@@ -2409,6 +2529,7 @@
     let unsubscribeOperaris = null;
     let unsubscribeProgramades = null;
     let unsubscribeVies = null;
+    let unsubscribeEspecialitats = null;
 
     function cleanupFirebaseSync() {
       if (unsubscribeTasques) {
@@ -2426,6 +2547,10 @@
       if (unsubscribeVies) {
         unsubscribeVies();
         unsubscribeVies = null;
+      }
+      if (unsubscribeEspecialitats) {
+        unsubscribeEspecialitats();
+        unsubscribeEspecialitats = null;
       }
       isFirebaseConnected = false;
       const statusText = document.getElementById('conn-status-text');
@@ -2596,6 +2721,24 @@
           updateStreetSelector();
         }, (err) => {
           console.warn('Avís Firestore (Vies):', err.message);
+        });
+
+        // 5. SINCRONITZACIÓ D'ESPECIALITATS PERSONALITZADES
+        const especialitatsCol = collection(db, 'especialitats');
+        unsubscribeEspecialitats = onSnapshot(especialitatsCol, (snapshot) => {
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            const key = data.id || docSnap.id;
+            if (key && data.label) {
+              CATEGORIA_LABELS[key] = data.label;
+            }
+          });
+          syncEspecialitatsSelectors();
+          renderOperatorsCards();
+          renderCreateTaskOperatorsSelect();
+          renderAdminTasks();
+        }, (err) => {
+          console.warn('Avís Firestore (Especialitats):', err.message);
         });
 
       } catch (e) {
@@ -3253,6 +3396,56 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       }
     }
 
+    async function submitGoogleAdminLogin() {
+      clearLoginInlineError();
+      const btn = document.getElementById('btn-login-admin-google');
+      const originalHtml = btn ? btn.innerHTML : '';
+
+      const authReady = await ensureFirebaseAuthReady(8000);
+      if (!authReady || !window.FB?.GoogleAuthProvider || !window.FB?.signInWithPopup) {
+        const msg = "El servei d'autenticació amb Google encara s'està inicialitzant. Refresca la pàgina i torna-ho a provar.";
+        showLoginInlineError(msg);
+        showToast(msg, "info");
+        return;
+      }
+
+      try {
+        if (btn) {
+          btn.disabled = true;
+          btn.classList.add('opacity-75', 'cursor-not-allowed');
+          btn.innerHTML = `<span class="w-4 h-4 border-2 border-[#1D3557] border-t-transparent rounded-full animate-spin"></span><span>Connectant amb Google...</span>`;
+        }
+        const provider = new window.FB.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        await window.FB.signInWithPopup(window.FB.auth, provider);
+        // La verificació del rol 'admin' a rols/{uid} s'executa automàticament a onAuthStateChanged
+      } catch (err) {
+        console.error("Error iniciant sessió amb Google:", err);
+        if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+          if (window.FB?.signInWithRedirect) {
+            const provider = new window.FB.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            await window.FB.signInWithRedirect(window.FB.auth, provider);
+            return;
+          }
+        }
+        if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        const msg = err?.code === 'auth/operation-not-allowed'
+          ? "L'accés amb Google encara no està activat a la Consola de Firebase."
+          : "No s'ha pogut iniciar sessió amb Google. Comprova que el teu compte estigui autoritzat.";
+        showLoginInlineError(msg);
+        showToast(msg, "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-75', 'cursor-not-allowed');
+          btn.innerHTML = originalHtml;
+        }
+      }
+    }
+
     async function requestAdminPasswordReset() {
       const emailInput = document.getElementById('unified-login-admin-email');
       const email = emailInput ? emailInput.value.trim() : '';
@@ -3537,6 +3730,12 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       isAuthObserverInitialized = true;
 
       const { auth, db, doc, getDoc, signOut, onAuthStateChanged } = window.FB;
+
+      if (window.FB.getRedirectResult) {
+        window.FB.getRedirectResult(auth).catch((err) => {
+          console.warn("Avís en recuperar resultat de redirecció Google:", err);
+        });
+      }
 
       const isOfflineAuthError = (err) => {
         const code = String(err?.code || '');
@@ -4193,6 +4392,9 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
     function openCreateOperatorModal() {
       document.getElementById('form-operari').reset();
       document.getElementById('operari-form-id').value = '';
+      renderOperariEspecialitatsCheckboxes(['obra_albanileria']);
+      const novaInput = document.getElementById('nova-especialitat-input');
+      if (novaInput) novaInput.value = '';
       document.getElementById('modal-operari-title').innerText = "Alta de Nou Treballador";
       document.getElementById('operari-form-submit-btn').innerText = "Donar d'Alta";
       document.getElementById('modal-operari-form').classList.remove('hidden');
@@ -4207,7 +4409,9 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       document.getElementById('operari-form-nom').value = op.nom;
       document.getElementById('operari-form-telefon').value = op.telefon;
       document.getElementById('operari-form-rol').value = op.rol;
-      document.getElementById('operari-form-especialitat').value = op.especialitat;
+      renderOperariEspecialitatsCheckboxes(getOperariEspecialitats(op));
+      const novaInput = document.getElementById('nova-especialitat-input');
+      if (novaInput) novaInput.value = '';
 
       document.getElementById('modal-operari-title').innerText = `Editar Dades: ${op.nom}`;
       document.getElementById('operari-form-submit-btn').innerText = "Desar Canvis";
@@ -4225,7 +4429,13 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
       const nom = document.getElementById('operari-form-nom').value.trim();
       const telefon = document.getElementById('operari-form-telefon').value.trim();
       const rol = document.getElementById('operari-form-rol').value.trim();
-      const especialitat = document.getElementById('operari-form-especialitat').value;
+      const selectedEsps = Array.from(document.querySelectorAll('input[name="operari-especialitat-checkbox"]:checked')).map(cb => cb.value);
+
+      if (selectedEsps.length === 0) {
+        showToast("Selecciona com a mínim una especialitat tècnica per a l'operari.", "warning");
+        return;
+      }
+      const especialitat = selectedEsps[0];
 
       if (idStr) {
         // MODIFICACIÓ
@@ -4236,6 +4446,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
           op.telefon = telefon;
           op.rol = rol;
           op.especialitat = especialitat;
+          op.especialitats = selectedEsps;
           delete op.pin;
           showToast(`Dades actualitzades correctament per a ${op.nom}.`, 'success');
         }
@@ -4248,6 +4459,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
           telefon,
           rol,
           especialitat,
+          especialitats: selectedEsps,
           actiu: true,
           baixes_temporals: []
         };
@@ -4368,7 +4580,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
               </div>
 
               <div class="text-xs text-gray-600 space-y-1 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
-                <p>🔧 Especialitat: <strong class="text-gray-900">${esc(CATEGORIA_LABELS[op.especialitat] || op.especialitat)}</strong></p>
+                <p>🔧 Especialitats: <strong class="text-gray-900">${esc(formatOperariEspecialitats(op))}</strong></p>
                 <p>📞 Tel: <a href="${sanitizeTel(op.telefon)}" class="font-medium text-[#1D3557] underline">${esc(op.telefon)}</a></p>
                 <p>🔒 Compte Auth: <span class="font-mono text-emerald-800 font-medium">op-${esc(op.id)}@brigada-santa-eugenia.local</span></p>
                 <p class="text-[11px] pt-1 border-t border-gray-200/60 flex items-center justify-between">
@@ -4704,7 +4916,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
             <input type="checkbox" name="create-operari-checkbox" value="${esc(op.id)}" ${disabled} class="w-4 h-4 text-[#2A9D8F] rounded border-gray-300 focus:ring-[#2A9D8F]" />
             <div class="flex-1">
               <div class="font-bold text-[#1D3557] ${!op.actiu ? 'line-through text-gray-400' : ''}">${esc(op.nom)}</div>
-              <div class="text-[10px] text-gray-500">${esc(op.rol)} · <span class="text-teal-700">${esc(CATEGORIA_LABELS[op.especialitat] || op.especialitat)}</span></div>
+              <div class="text-[10px] text-gray-500">${esc(op.rol)} · <span class="text-teal-700">${esc(formatOperariEspecialitats(op))}</span></div>
               ${disp.isTempAbsent ? `<span class="inline-block mt-0.5 text-[9px] px-1.5 py-0.2 rounded font-bold bg-purple-100 text-purple-800">${esc(disp.label)}</span>` : ''}
               ${!op.actiu ? `<span class="inline-block mt-0.5 text-[9px] px-1.5 py-0.2 rounded font-bold bg-red-100 text-red-800">De Baixa Permanent</span>` : ''}
             </div>
@@ -6831,7 +7043,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
               </div>
             </td>
             <td class="px-4 py-3 text-gray-600 font-medium">
-              ${esc(CATEGORIA_LABELS[op.especialitat] || op.especialitat || '-')}
+              ${esc(formatOperariEspecialitats(op))}
             </td>
             <td class="px-4 py-3 text-center font-bold text-gray-800">
               ${totalAssignades}
@@ -7124,7 +7336,7 @@ Hola ${operari.nom}, et contactem des de la coordinació de la Brigada Municipal
                 return `
                   <tr>
                     <td class="p-2 font-bold text-gray-900">${esc(op.nom)}</td>
-                    <td class="p-2 text-gray-600">${esc(CATEGORIA_LABELS[op.especialitat] || op.especialitat || '-')}</td>
+                    <td class="p-2 text-gray-600">${esc(formatOperariEspecialitats(op))}</td>
                     <td class="p-2 text-center font-bold">${totalAssignades}</td>
                     <td class="p-2 text-center font-bold text-emerald-800">${totalTancades}</td>
                     <td class="p-2 text-center font-mono font-bold text-[#1D3557]">${hores} h</td>

@@ -267,5 +267,10 @@ describe('Firestore Security Rules - Brigada Santa Eugènia', () => {
     await assertSucceeds(op1Db.collection('vies').doc('via-99').get());
     await assertFails(op1Db.collection('vies').doc('via-100').set({ nom: 'NO PERMÈS' }));
     await assertFails(op1Db.collection('comptadors').doc('tasques').get());
+
+    // Especialitats: admin pot crear, operari actiu pot llegir però NO escriure
+    await assertSucceeds(adminDb.collection('especialitats').doc('pintura').set({ id: 'pintura', label: 'Pintura' }));
+    await assertSucceeds(op1Db.collection('especialitats').doc('pintura').get());
+    await assertFails(op1Db.collection('especialitats').doc('fusteria').set({ id: 'fusteria', label: 'Fusteria' }));
   });
 });

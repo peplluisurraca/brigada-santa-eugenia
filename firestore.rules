@@ -139,6 +139,14 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Especialitats tècniques personalitzades:
+    // - Lectura permesa a l'administrador o a operaris actius.
+    // - Escriptura reservada estrictament a l'administrador.
+    match /especialitats/{espId} {
+      allow read: if isAdmin() || isOperari();
+      allow write: if isAdmin();
+    }
+
     // Tasques programades (manteniment preventiu):
     // - Accés exclusiu de l'administrador.
     match /tasques_programades/{progId} {

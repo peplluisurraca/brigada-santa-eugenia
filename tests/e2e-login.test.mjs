@@ -244,4 +244,28 @@ describe('Fase 8 - Bloc A: Login i Credencials Segures', () => {
     assert.match(htmlContent, /accounts:sendOobCode/, "requestAdminPasswordReset ha de tenir fallback REST sendOobCode");
     assert.match(htmlContent, /addEventListener\('controllerchange'/, "El registre del Service Worker ha d'actualitzar en canviar de versió");
   });
+
+  it('A13. Accés Admin amb Google, correcció Papereres i especialitats múltiples/editables', () => {
+    // 1. Login amb Google per Admin
+    assert.match(htmlContent, /id="btn-login-admin-google"/, "Ha d'existir el botó Entrar amb Google per Admin");
+    assert.match(htmlContent, /async function submitGoogleAdminLogin\(\)/, "Ha d'existir submitGoogleAdminLogin");
+    assert.match(htmlContent, /GoogleAuthProvider/, "Ha d'importar GoogleAuthProvider");
+    assert.match(htmlContent, /signInWithPopup/, "Ha de suportar signInWithPopup");
+
+    // 2. CSP permet Google Auth popup
+    const fbConfig = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+    const csp = fbConfig.hosting.headers.flatMap(h => h.headers || []).find(h => h.key === 'Content-Security-Policy')?.value || '';
+    assert.ok(csp.includes('https://accounts.google.com'), "CSP ha de permetre https://accounts.google.com");
+    assert.ok(csp.includes('https://apis.google.com'), "CSP ha de permetre https://apis.google.com");
+
+    // 3. Correcció ortogràfica Papereres (sense 'Paperes /')
+    assert.doesNotMatch(htmlContent, /Paperes \//, "No pot quedar cap text mal escrit 'Paperes /'");
+    assert.match(htmlContent, /Papereres \/ Recollida de Residus/, "Ha d'aparèixer 'Papereres / Recollida de Residus'");
+
+    // 4. Especialitats múltiples i alta personalitzada
+    assert.match(htmlContent, /id="operari-form-especialitats-list"/, "El modal d'operari ha de tenir selecció múltiple d'especialitats");
+    assert.match(htmlContent, /id="nova-especialitat-input"/, "Ha d'existir l'input per donar d'alta especialitats");
+    assert.match(htmlContent, /async function addNewEspecialitat\(\)/, "Ha d'existir addNewEspecialitat()");
+    assert.match(htmlContent, /function getOperariEspecialitats\(op\)/, "Ha d'existir getOperariEspecialitats()");
+  });
 });

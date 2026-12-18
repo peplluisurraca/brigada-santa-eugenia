@@ -58,8 +58,9 @@ describe('Fase 8 - Bloc B: Validació Estricta de firestore.rules i RGPD', () =>
     assert.ok(rules.includes("allow write: if isAdmin();"), 'Només l\'administrador pot escriure absències');
   });
 
-  it('E3: Regles per a comptadors transaccionals atòmics i col·lecció vies', () => {
+  it('E3: Regles per a comptadors transaccionals atòmics, vies i especialitats', () => {
     assert.ok(rules.includes("match /comptadors/{comptadorId}"), 'Ha de definir regles per a comptadors transaccionals');
     assert.ok(rules.includes("match /vies/{viaId}"), 'Ha de definir regles per a la col·lecció vies');
+    assert.ok(rules.includes("match /especialitats/{espId}"), 'Ha de definir regles per a la col·lecció especialitats');
   });
 });
